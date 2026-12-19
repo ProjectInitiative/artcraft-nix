@@ -8,7 +8,7 @@
 #     --offline builds, but fetchcargo cannot vendor crates outside
 #     [[package]] — so postPatch strips the dead lines.
 #   - craft-libs workspace manifests need cargo >= 1.96; the flake pins the
-#     official rust 1.99.0 toolchain (dotfiles' nixpkgs-26.05 cargo is 1.95).
+#     official rust 1.100.0 toolchain (dotfiles' nixpkgs-26.05 cargo is 1.95).
 #
 # Runtime: the binaries link only glibc/libgcc/alsa (dlopen everything else),
 # so the platform stack goes on RUNPATH via runtimeDependencies (artcraft
@@ -50,13 +50,19 @@
   outputHashes ? { },
   unusedPatches ? { },
   description ? null,
+  # Some apps ship only the GUI crate (fontcraft, craft-launcher); the rest
+  # build the app plus its `<name>-cli` companion.
+  cli ? true,
+  # Optional: the harfbuzz repo checkout (storytold/harfbuzz) for apps that
+  # depend on harfbuzz-subset-sys as a git dependency (wordcraft, fontcraft).
+  harfbuzzSrc ? null,
 }:
 
 let
-  # cargo >= 1.96 for the craft-* crates; 1.99.0 is what upstream CI uses.
+  # cargo >= 1.96 for the craft-* crates; vectorcraft 0.26+ wants 1.100.
   craftRustPlatform = makeRustPlatform {
-    cargo = rust-bin.stable."1.99.0".minimal;
-    rustc = rust-bin.stable."1.99.0".minimal;
+    cargo = rust-bin.stable."1.100.0".minimal;
+    rustc = rust-bin.stable."1.100.0".minimal;
   };
 
 in
@@ -67,18 +73,8 @@ craftRustPlatform.buildRustPackage {
   cargoLock.lockFile = "${src}/Cargo.lock";
   cargoLock.outputHashes = outputHashes;
 
-  cargoBuildFlags = [
-    "-p"
-    name
-    "-p"
-    "${name}-cli"
-  ];
-  cargoInstallFlags = [
-    "-p"
-    name
-    "-p"
-    "${name}-cli"
-  ];
+  cargoBuildFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];
+  cargoInstallFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];
   doCheck = false; # `cargo xtask ci` is upstream's gate (wasm target + GPU)
 
   env = {
@@ -104,6 +100,18 @@ craftRustPlatform.buildRustPackage {
     unset AWS_LC_SYS_USE_SYSTEM OPENSSL_NO_VENDOR ZSTD_SYS_USE_PKG_CONFIG \
       LIBZ_SYS_STATIC LIBSQLITE3_SYS_USE_PKG_CONFIG LIBGIT2_NO_VENDOR \
       SODIUM_USE_PKG_CONFIG RUSTONIG_SYSTEM_LIBONIG LIBSSH2_SYS_USE_PKG_CONFIG
+
+    # harfbuzz-subset-sys compiles ../../src/harfbuzz-subset.cc relative to its
+    # crate directory, but importCargoLock vendors only the crate dir (not the
+    # repo's src/). Put the harfbuzz sources where that relative path lands.
+    ${lib.optionalString (harfbuzzSrc != null) ''
+      vdir="$(dirname "$PWD")/cargo-vendor-dir"
+      if ls "$vdir"/harfbuzz-subset-sys-* >/dev/null 2>&1; then
+        hbdir="$(dirname "$vdir")/src"
+        mkdir -p "$hbdir"
+        cp -r ${harfbuzzSrc}/src/. "$hbdir/"
+      fi
+    ''}
   '';
 
   nativeBuildInputs = [
