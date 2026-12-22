@@ -49,6 +49,12 @@
   date,
   outputHashes ? { },
   unusedPatches ? { },
+  # Some workspaces lock two different git revs of the same name-version
+  # (pdfcraft 0.23.2: craft-print -> winprint@8ae097ef, pdfcraft-print ->
+  # winprint@5f80b9ba). importCargoLock keys outputHashes by name-version, so
+  # only one of them can be pinned; let the unpinned rev fall back to
+  # builtins.fetchGit instead of throwing at eval time.
+  allowBuiltinFetchGit ? false,
   description ? null,
   # Some apps ship only the GUI crate (fontcraft, craft-launcher); the rest
   # build the app plus its `<name>-cli` companion.
@@ -72,6 +78,7 @@ craftRustPlatform.buildRustPackage {
 
   cargoLock.lockFile = "${src}/Cargo.lock";
   cargoLock.outputHashes = outputHashes;
+  cargoLock.allowBuiltinFetchGit = allowBuiltinFetchGit;
 
   cargoBuildFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];
   cargoInstallFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];

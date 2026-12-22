@@ -765,6 +765,11 @@
           rev = "1955e5635f37405e001a086eb00f06762d3296a7";
           hash = "sha256-vtTyfe4I65pcPxSBg9jaXex8LF9s23sFitPBT3/GXOw=";
           description = "pdfcraft";
+          # Cargo.lock carries winprint 0.2.1 at two git revs (craft-print ->
+          # 8ae097ef, pdfcraft-print -> 5f80b9ba). importCargoLock maps
+          # outputHashes by name-version, so only one can be pinned; the other
+          # is fetched with builtins.fetchGit (needs network at eval time).
+          allowBuiltinFetchGit = true;
           outputHashes = {
             "craft-0.1.0" = "sha256-ILsUSL0b4cTyd9SONLX33ciUnU3AC6e2skiYTxBcPXg=";
             "craft-atomic-0.1.0" = "sha256-ILsUSL0b4cTyd9SONLX33ciUnU3AC6e2skiYTxBcPXg=";
