@@ -55,6 +55,14 @@
   # only one of them can be pinned; let the unpinned rev fall back to
   # builtins.fetchGit instead of throwing at eval time.
   allowBuiltinFetchGit ? false,
+  # Extra shell to run in postPatch, for per-app source fixups that cannot be
+  # expressed through the data above (e.g. pdfcraft's duplicate winprint rev).
+  postPatchExtra ? "",
+  # Optional replacement Cargo.lock contents. importCargoLock reads the lock at
+  # EVAL time, so a postPatch fixup is too late for it; pass the fixed-up lock
+  # here when the lock has duplicate name-version git deps that cannot be
+  # vendored.
+  lockFileContents ? null,
   description ? null,
   # Some apps ship only the GUI crate (fontcraft, craft-launcher); the rest
   # build the app plus its `<name>-cli` companion.
@@ -76,9 +84,15 @@ craftRustPlatform.buildRustPackage {
   pname = name;
   inherit version src;
 
-  cargoLock.lockFile = "${src}/Cargo.lock";
-  cargoLock.outputHashes = outputHashes;
-  cargoLock.allowBuiltinFetchGit = allowBuiltinFetchGit;
+  cargoLock =
+    (
+      if lockFileContents != null
+      then { inherit lockFileContents; }
+      else { lockFile = "${src}/Cargo.lock"; }
+    )
+    // {
+      inherit outputHashes allowBuiltinFetchGit;
+    };
 
   cargoBuildFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];
   cargoInstallFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];
@@ -90,13 +104,15 @@ craftRustPlatform.buildRustPackage {
   };
 
   # Strip [[patch.unused]] [patch.crates-io] lines (see header).
-  postPatch = lib.optionalString (unusedPatches != { }) (
-    lib.concatStrings (
-      lib.mapAttrsToList (_v: crate: ''
-        sed -i '/^${crate} = { git = "https:\/\/github.com\/storytold\//d' Cargo.toml
-      '') unusedPatches
+  postPatch =
+    lib.optionalString (unusedPatches != { }) (
+      lib.concatStrings (
+        lib.mapAttrsToList (_v: crate: ''
+          sed -i '/^${crate} = { git = "https:\/\/github.com\/storytold\//d' Cargo.toml
+        '') unusedPatches
+      )
     )
-  );
+    + postPatchExtra;
 
   # nixpkgs' cargo-setup-hook (2026-11) force-exports AWS_LC_SYS_USE_SYSTEM=1,
   # OPENSSL_NO_VENDOR=1, ZSTD_SYS_USE_PKG_CONFIG=1, ... pushing every -sys

@@ -765,13 +765,59 @@
           rev = "1955e5635f37405e001a086eb00f06762d3296a7";
           hash = "sha256-vtTyfe4I65pcPxSBg9jaXex8LF9s23sFitPBT3/GXOw=";
           description = "pdfcraft";
-          # Cargo.lock carries winprint 0.2.1 at two git revs (craft-print ->
-          # 8ae097ef, pdfcraft-print -> 5f80b9ba). importCargoLock maps
-          # outputHashes by name-version via listToAttrs, which keeps the FIRST
-          # lock entry (5f80b9ba), so the hash below must be that rev's; the
-          # other rev is fetched with builtins.fetchGit (needs network at eval
-          # time) via allowBuiltinFetchGit.
-          allowBuiltinFetchGit = true;
+          # Cargo.lock pins winprint 0.2.1 at TWO git revs: crates/print wants
+          # 5f80b9ba (older), the external craft-print crate wants 8ae097ef.
+          # nixpkgs' importCargoLock cannot vendor two crates with the same
+          # name-version (both link to vendor/winprint-0.2.1 -> "ln: failed to
+          # create symbolic link ... Permission denied"), so unify on the newer
+          # 8ae097ef and drop the stale [[package]] entry. outputHashes below
+          # pins that rev.
+          #
+          # importCargoLock reads Cargo.lock at EVAL time, so the dedupe has to
+          # be applied there too (lockFix -> cargoLock.lockFileContents);
+          # postPatchExtra mirrors it in the source tree so cargo's lockfile
+          # consistency check agrees. The lock is read from a builtins.fetchTree
+          # copy of the same source (pure, no IFD).
+          lockFix =
+            let
+              old = "5f80b9baf6b58937c401656634e42d33f00ddf49";
+              new = "8ae097ef941b432b0e7671b1ec3a506800e65e57";
+              tree = builtins.fetchTree {
+                type = "github";
+                owner = "storytold";
+                repo = "pdfcraft";
+                rev = "1955e5635f37405e001a086eb00f06762d3296a7";
+                narHash = "sha256-vtTyfe4I65pcPxSBg9jaXex8LF9s23sFitPBT3/GXOw=";
+              };
+              text = builtins.replaceStrings
+                [ "winprint.rs?rev=${old})" ]
+                [ "winprint.rs?rev=${new})" ]
+                (builtins.readFile "${tree}/Cargo.lock");
+              blocks = lib.splitString "\n\n" text;
+            in
+            lib.concatStringsSep "\n\n" (
+              builtins.filter (
+                b: !(lib.hasInfix "source = \"git+https://github.com/storytold/winprint.rs?rev=${old}" b)
+              ) blocks
+            );
+          postPatchExtra = ''
+            sed -i 's|rev = "5f80b9baf6b58937c401656634e42d33f00ddf49"|rev = "8ae097ef941b432b0e7671b1ec3a506800e65e57"|' crates/print/Cargo.toml
+            sed -i 's|winprint.rs?rev=5f80b9baf6b58937c401656634e42d33f00ddf49)|winprint.rs?rev=8ae097ef941b432b0e7671b1ec3a506800e65e57)|' Cargo.lock
+            awk '
+              /^\[\[package\]\]$/ { blk = $0 "\n"; inblk = 1; next }
+              inblk {
+                blk = blk $0 "\n"
+                if ($0 ~ /5f80b9baf6b58937c401656634e42d33f00ddf49/) drop = 1
+                if ($0 == "") {
+                  if (!drop) printf "%s", blk
+                  inblk = 0; blk = ""; drop = 0
+                }
+                next
+              }
+              { print }
+            ' Cargo.lock > Cargo.lock.new
+            mv Cargo.lock.new Cargo.lock
+          '';
           outputHashes = {
             "craft-0.1.0" = "sha256-ILsUSL0b4cTyd9SONLX33ciUnU3AC6e2skiYTxBcPXg=";
             "craft-atomic-0.1.0" = "sha256-ILsUSL0b4cTyd9SONLX33ciUnU3AC6e2skiYTxBcPXg=";
@@ -875,7 +921,7 @@
             "vectorcraft-geom-0.18.0" = "sha256-bX2yTI2K4Xk4YNoNcS2WxyjJyp09iVtEJlqV37fVytM=";
             "vectorcraft-pathops-0.18.0" = "sha256-bX2yTI2K4Xk4YNoNcS2WxyjJyp09iVtEJlqV37fVytM=";
             "winit-0.30.13" = "sha256-hOm6g830+D0o1s9GyRb8Hr9vt9iuOvHk3HCw9l+L1WQ=";
-            "winprint-0.2.1" = "sha256-wnz/VbqQ3j/x1PEq6Elxu/oSjVqdONfqQmZ31NsTIIc=";
+            "winprint-0.2.1" = "sha256-32t8uIEiUHUzUYu4JowjFG8/CMvvFCdRgxd6mDBv0W4=";
           };
           unusedPatches = {
             "egui_demo_lib-0.37.0" = "egui_demo_lib";
@@ -1772,10 +1818,14 @@
                 "rev"
                 "hash"
                 "harfbuzz"
+                "lockFix"
               ]
               // {
                 inherit name src harfbuzzSrc;
                 inherit (rel) rev date;
+              }
+              // lib.optionalAttrs (rel ? lockFix) {
+                lockFileContents = rel.lockFix;
               }
             );
           }
