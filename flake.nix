@@ -767,8 +767,10 @@
           description = "pdfcraft";
           # Cargo.lock carries winprint 0.2.1 at two git revs (craft-print ->
           # 8ae097ef, pdfcraft-print -> 5f80b9ba). importCargoLock maps
-          # outputHashes by name-version, so only one can be pinned; the other
-          # is fetched with builtins.fetchGit (needs network at eval time).
+          # outputHashes by name-version via listToAttrs, which keeps the FIRST
+          # lock entry (5f80b9ba), so the hash below must be that rev's; the
+          # other rev is fetched with builtins.fetchGit (needs network at eval
+          # time) via allowBuiltinFetchGit.
           allowBuiltinFetchGit = true;
           outputHashes = {
             "craft-0.1.0" = "sha256-ILsUSL0b4cTyd9SONLX33ciUnU3AC6e2skiYTxBcPXg=";
@@ -873,7 +875,7 @@
             "vectorcraft-geom-0.18.0" = "sha256-bX2yTI2K4Xk4YNoNcS2WxyjJyp09iVtEJlqV37fVytM=";
             "vectorcraft-pathops-0.18.0" = "sha256-bX2yTI2K4Xk4YNoNcS2WxyjJyp09iVtEJlqV37fVytM=";
             "winit-0.30.13" = "sha256-hOm6g830+D0o1s9GyRb8Hr9vt9iuOvHk3HCw9l+L1WQ=";
-            "winprint-0.2.1" = "sha256-32t8uIEiUHUzUYu4JowjFG8/CMvvFCdRgxd6mDBv0W4=";
+            "winprint-0.2.1" = "sha256-wnz/VbqQ3j/x1PEq6Elxu/oSjVqdONfqQmZ31NsTIIc=";
           };
           unusedPatches = {
             "egui_demo_lib-0.37.0" = "egui_demo_lib";
