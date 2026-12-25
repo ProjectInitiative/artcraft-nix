@@ -1,15 +1,16 @@
 # SolidCraft (tangency-labs) — parametric 3D CAD in pure Rust, pinned to
-# v0.15.0. Separate from the storytold suite; the flake feeds src via an
-# input (solidcraft-src). Runtime stack mirrors the storytold packages:
-# binaries link glibc/libgcc, dlopen the rest (libdbus from dbus.lib!).
+# v0.72.0. Separate from the storytold suite. Mirrors upstream's own
+# flake.nix package: the app dlopens the Wayland/EGL/dbus stack at runtime,
+# so the libs go on LD_LIBRARY_PATH via wrapProgram (not just RUNPATH), and
+# Mesa drivers come from /run/opengl-driver.
 {
   lib,
-  stdenv,
-  rustPlatform,
+  makeRustPlatform,
+  rust-bin,
   fetchFromGitHub,
-  autoPatchelfHook,
   makeWrapper,
   pkg-config,
+  zenity,
   libx11,
   libxcb,
   libxcursor,
@@ -19,26 +20,52 @@
   libxext,
   alsa-lib,
   dbus,
-  libGL,
+  libglvnd,
   vulkan-loader,
   wayland,
   libxkbcommon,
   zstd,
 }:
 
-rustPlatform.buildRustPackage rec {
+let
+  craftRustPlatform = makeRustPlatform {
+    cargo = rust-bin.stable."1.100.0".minimal;
+    rustc = rust-bin.stable."1.100.0".minimal;
+  };
+
+  runtimeLibs = [
+    wayland
+    libxkbcommon
+    libglvnd
+    vulkan-loader
+    dbus
+    libx11
+    libxcb
+    libxcursor
+    libxi
+    libxrandr
+    libxrender
+    libxext
+  ];
+
+  libraryPath = "${lib.makeLibraryPath runtimeLibs}:/run/opengl-driver/lib";
+in
+craftRustPlatform.buildRustPackage rec {
   pname = "solidcraft";
-  version = "0.15.0";
+  version = "0.72.0";
 
   src = fetchFromGitHub {
     owner = "tangency-labs";
     repo = "solidcraft";
-    rev = "fa691707c224cae580c42201ed3a22d5e4b8c716"; # v0.15.0 (2026-10-17)
-    hash = "sha256-8R3j1s7vxyOxrOnjcLmzkmRObpifGj7NzOGzGuA4OU0=";
+    rev = "6300d9e68c0b2c1c155bb7494e0ecd9bbcc7e45b"; # v0.72.0 (2026-12-24)
+    hash = "sha256-aUmEwaie9Et6LLohPeWqMdqyrISGfjz2ym1UPVCoFT0=";
   };
 
-  # Zero git deps in the lock; [patch.crates-io] path entries are in-tree.
-  cargoLock.lockFile = "${src}/Cargo.lock";
+  cargoLock = {
+    lockFile = "${src}/Cargo.lock";
+    # Covers the temporary wgpu/naga backport in Cargo.toml.
+    outputHashes."wgpu-30.0.2" = "sha256-6C19DOejqQvIhuKFehblBBVo+02JQX7d9ZpmhaSP0AM=";
+  };
 
   cargoBuildFlags = [
     "-p"
@@ -55,47 +82,37 @@ rustPlatform.buildRustPackage rec {
   doCheck = false;
 
   nativeBuildInputs = [
-    autoPatchelfHook
     makeWrapper
     pkg-config
   ];
-  buildInputs = [
+  buildInputs = runtimeLibs ++ [
     alsa-lib
-    stdenv.cc.cc.lib
     zstd
-  ];
-  runtimeDependencies = [
-    dbus.lib
-    libGL
-    vulkan-loader
-    wayland
-    libxkbcommon
-    libx11
-    libxcb
-    libxcursor
-    libxi
-    libxrandr
-    libxrender
-    libxext
   ];
 
   postInstall = ''
-    install -Dm644 $src/assets/platforms/linux/ai.storyteller.solidcraft.desktop \
-      $out/share/applications/ai.storyteller.solidcraft.desktop
-    install -Dm644 $src/assets/platforms/linux/ai.storyteller.solidcraft.mime.xml \
-      $out/share/mime/packages/ai.storyteller.solidcraft.xml
+    install -Dm644 assets/platforms/linux/io.tangencylabs.solidcraft.desktop \
+      $out/share/applications/io.tangencylabs.solidcraft.desktop
+    install -Dm644 assets/platforms/linux/io.tangencylabs.solidcraft.workshop-links.desktop \
+      $out/share/applications/io.tangencylabs.solidcraft.workshop-links.desktop
+    install -Dm644 assets/platforms/linux/io.tangencylabs.solidcraft.mime.xml \
+      $out/share/mime/packages/io.tangencylabs.solidcraft.xml
     for size in 16 24 32 48 64 128 256 512; do
-      icon=$out/share/icons/hicolor/''${size}x''${size}/apps/ai.storyteller.solidcraft.png
+      icon=$out/share/icons/hicolor/''${size}x''${size}/apps/io.tangencylabs.solidcraft.png
       mkdir -p "$(dirname "$icon")"
-      install -m644 $src/assets/icons/app/linux/exports/hicolor/''${size}x''${size}/apps/ai.storyteller.solidcraft.png "$icon"
+      install -m644 assets/icons/app/linux/exports/hicolor/''${size}x''${size}/apps/io.tangencylabs.solidcraft.png "$icon"
+      mkdir -p $out/share/icons/hicolor/''${size}x''${size}/mimetypes
+      install -m644 assets/icons/documents/linux/exports/hicolor/''${size}x''${size}/mimetypes/*.png \
+        $out/share/icons/hicolor/''${size}x''${size}/mimetypes/
     done
   '';
 
   postFixup = ''
-    for bin in $out/bin/*; do
-      wrapProgram "$bin" \
-        --set-default XDG_DATA_DIRS "$out/share:/run/opengl-driver/share:/usr/local/share:/usr/share"
-    done
+    wrapProgram $out/bin/solidcraft \
+      --prefix LD_LIBRARY_PATH : "${libraryPath}" \
+      --suffix PATH : "${lib.makeBinPath [ zenity ]}" \
+      --set-default XDG_DATA_DIRS /usr/local/share:/usr/share \
+      --prefix XDG_DATA_DIRS : "$out/share:/run/opengl-driver/share"
   '';
 
   meta = {

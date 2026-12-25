@@ -63,6 +63,29 @@
   # here when the lock has duplicate name-version git deps that cannot be
   # vendored.
   lockFileContents ? null,
+  # Cargo workspace crate name, when it differs from the flake attr name
+  # (craft-launcher 0.21.2 renamed its app crate to artcraft-launcher).
+  crateName ? name,
+  # Desktop-entry / icon basename, when it differs from `name`
+  # (ai.storyteller.artcraft-launcher.*).
+  assetName ? name,
+  # Upstream owner/repo and homepage when not storytold/<name>
+  # (mailcraft: UCSLabs/mailcraft, notecraft: AlienTechSoftware/notecraft).
+  owner ? "storytold",
+  repo ? name,
+  homepage ? "https://github.com/${owner}/${repo}",
+  # Desktop-entry id / icon basename when it differs from ai.storyteller.<name>
+  # (mailcraft: io.github.billsecond.mailcraft, notecraft: com.alientechsoftware.notecraft).
+  desktopId ? "ai.storyteller.${assetName}",
+  # Icon source layout: "app-icon" (assets/app-icon/hicolor) or "brand"
+  # (notecraft: assets/brand/notecraft-<size>.png).
+  iconLayout ? "app-icon",
+  # Extra workspace crates to build and install beside the app + `<name>-cli`
+  # (boxcraft also ships boxcraft-server).
+  extraCrates ? [ ],
+  # Extra files to install under $out/share/<name>/ (e.g. boxcraft's osinfo-db
+  # snapshot the app looks for next to its executable).
+  installExtras ? "",
   description ? null,
   # Some apps ship only the GUI crate (fontcraft, craft-launcher); the rest
   # build the app plus its `<name>-cli` companion.
@@ -78,6 +101,7 @@ let
     cargo = rust-bin.stable."1.100.0".minimal;
     rustc = rust-bin.stable."1.100.0".minimal;
   };
+  allCrates = [ crateName ] ++ lib.optionals cli [ "${crateName}-cli" ] ++ extraCrates;
 
 in
 craftRustPlatform.buildRustPackage {
@@ -94,8 +118,8 @@ craftRustPlatform.buildRustPackage {
       inherit outputHashes allowBuiltinFetchGit;
     };
 
-  cargoBuildFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];
-  cargoInstallFlags = [ "-p" name ] ++ lib.optionals cli [ "-p" "${name}-cli" ];
+  cargoBuildFlags = lib.concatMap (c: [ "-p" c ]) allCrates;
+  cargoInstallFlags = lib.concatMap (c: [ "-p" c ]) allCrates;
   doCheck = false; # `cargo xtask ci` is upstream's gate (wasm target + GPU)
 
   env = {
@@ -146,6 +170,7 @@ craftRustPlatform.buildRustPackage {
   ];
   buildInputs = [
     alsa-lib
+    dbus # libdbus-sys pkg-config (stencilcraft/craft-machine)
     stdenv.cc.cc.lib
   ];
   runtimeDependencies = [
@@ -168,17 +193,30 @@ craftRustPlatform.buildRustPackage {
   # GUI shows up in app launchers instead of CLI-only installs.
   postInstall = ''
     if [ -d $src/packaging/linux ]; then
-      install -Dm644 $src/packaging/linux/ai.storyteller.${name}.desktop \
-        $out/share/applications/ai.storyteller.${name}.desktop
-      install -Dm644 $src/packaging/linux/ai.storyteller.${name}.mime.xml \
-        $out/share/mime/packages/ai.storyteller.${name}.xml
-      for icon in $src/assets/app-icon/hicolor/*/apps/ai.storyteller.${name}.png; do
-        size=$(basename $(dirname $(dirname $icon)))
-        iconDir=$out/share/icons/hicolor/$size/apps
-        mkdir -p "$iconDir"
-        install -m644 "$icon" "$iconDir/"
-      done
+      install -Dm644 $src/packaging/linux/${desktopId}.desktop \
+        $out/share/applications/${desktopId}.desktop
+      if [ -f $src/packaging/linux/${desktopId}.mime.xml ]; then
+        install -Dm644 $src/packaging/linux/${desktopId}.mime.xml \
+          $out/share/mime/packages/${desktopId}.xml
+      fi
+      if [ "${iconLayout}" = "brand" ]; then
+        for size in 32 64 128 256 512; do
+          icon=$src/assets/brand/${assetName}-''${size}.png
+          if [ -f "$icon" ]; then
+            install -Dm644 "$icon" $out/share/icons/hicolor/''${size}x''${size}/apps/${desktopId}.png
+          fi
+        done
+      else
+        for icon in $src/assets/app-icon/hicolor/*/apps/${desktopId}.png; do
+          [ -e "$icon" ] || continue
+          size=$(basename $(dirname $(dirname $icon)))
+          iconDir=$out/share/icons/hicolor/$size/apps
+          mkdir -p "$iconDir"
+          install -m644 "$icon" "$iconDir/"
+        done
+      fi
     fi
+    ${installExtras}
   '';
 
   postFixup = ''
@@ -192,12 +230,12 @@ craftRustPlatform.buildRustPackage {
 
   meta = {
     description = if description == null then "storytold ${name}, built from source" else description;
-    homepage = "https://github.com/storytold/${name}";
+    homepage = homepage;
     license = with lib.licenses; [
       mit
       asl20
     ];
-    mainProgram = name;
+    mainProgram = crateName;
     platforms = lib.platforms.linux;
   };
 }
