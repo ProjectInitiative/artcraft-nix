@@ -69,6 +69,10 @@ jobs:
                       f.write(f"- {e['app']}: {e['error']}\n")
           PY
 
+      - name: Eval all packages (both systems)
+        if: steps.result.outputs.changed != ''
+        run: nix flake check --no-build --all-systems
+
       - name: Upload changed files
         if: steps.result.outputs.changed != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
