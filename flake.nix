@@ -36,7 +36,8 @@
       };
 
       # One entry per app: the newest stable release, pinned to its exact
-      # commit (rev == the tag commit, hash == fetchFromGitHub's NAR hash,
+      # commit (rev == the tag commit, hash == the NAR hash of the unpacked
+      # GitHub tarball, the same value fetchFromGitHub computes,
       # date == the tag commit date). Bump by fetching
       # github:storytold/<app>/v<new> and updating the fields.
       releases = {
@@ -782,59 +783,17 @@
           rev = "1955e5635f37405e001a086eb00f06762d3296a7";
           hash = "sha256-vtTyfe4I65pcPxSBg9jaXex8LF9s23sFitPBT3/GXOw=";
           description = "pdfcraft";
-          # Cargo.lock pins winprint 0.2.1 at TWO git revs: crates/print wants
-          # 5f80b9ba (older), the external craft-print crate wants 8ae097ef.
-          # nixpkgs' importCargoLock cannot vendor two crates with the same
-          # name-version (both link to vendor/winprint-0.2.1 -> "ln: failed to
-          # create symbolic link ... Permission denied"), so unify on the newer
-          # 8ae097ef and drop the stale [[package]] entry. outputHashes below
-          # pins that rev.
-          #
-          # importCargoLock reads Cargo.lock at EVAL time, so the dedupe has to
-          # be applied there too (lockFix -> cargoLock.lockFileContents);
-          # postPatchExtra mirrors it in the source tree so cargo's lockfile
-          # consistency check agrees. The lock is read from a builtins.fetchTree
-          # copy of the same source (pure, no IFD).
-          lockFix =
-            let
+          # Cargo.lock pins winprint 0.2.1 at two git revs (crates/print vs
+          # the external craft-print crate). importCargoLock cannot vendor
+          # both (same vendor/winprint-0.2.1 path), so unify on the newer rev
+          # and drop the stale [[package]] entry (see mkLockFix).
+          dedupe = [
+            {
               old = "5f80b9baf6b58937c401656634e42d33f00ddf49";
               new = "8ae097ef941b432b0e7671b1ec3a506800e65e57";
-              tree = builtins.fetchTree {
-                type = "github";
-                owner = "storytold";
-                repo = "pdfcraft";
-                rev = "1955e5635f37405e001a086eb00f06762d3296a7";
-                narHash = "sha256-vtTyfe4I65pcPxSBg9jaXex8LF9s23sFitPBT3/GXOw=";
-              };
-              text = builtins.replaceStrings
-                [ "winprint.rs?rev=${old})" ]
-                [ "winprint.rs?rev=${new})" ]
-                (builtins.readFile "${tree}/Cargo.lock");
-              blocks = lib.splitString "\n\n" text;
-            in
-            lib.concatStringsSep "\n\n" (
-              builtins.filter (
-                b: !(lib.hasInfix "source = \"git+https://github.com/storytold/winprint.rs?rev=${old}" b)
-              ) blocks
-            );
-          postPatchExtra = ''
-            sed -i 's|rev = "5f80b9baf6b58937c401656634e42d33f00ddf49"|rev = "8ae097ef941b432b0e7671b1ec3a506800e65e57"|' crates/print/Cargo.toml
-            sed -i 's|winprint.rs?rev=5f80b9baf6b58937c401656634e42d33f00ddf49)|winprint.rs?rev=8ae097ef941b432b0e7671b1ec3a506800e65e57)|' Cargo.lock
-            awk '
-              /^\[\[package\]\]$/ { blk = $0 "\n"; inblk = 1; next }
-              inblk {
-                blk = blk $0 "\n"
-                if ($0 ~ /5f80b9baf6b58937c401656634e42d33f00ddf49/) drop = 1
-                if ($0 == "") {
-                  if (!drop) printf "%s", blk
-                  inblk = 0; blk = ""; drop = 0
-                }
-                next
-              }
-              { print }
-            ' Cargo.lock > Cargo.lock.new
-            mv Cargo.lock.new Cargo.lock
-          '';
+              url = "https://github.com/storytold/winprint.rs";
+            }
+          ];
           outputHashes = {
             "craft-0.1.0" = "sha256-ILsUSL0b4cTyd9SONLX33ciUnU3AC6e2skiYTxBcPXg=";
             "craft-atomic-0.1.0" = "sha256-ILsUSL0b4cTyd9SONLX33ciUnU3AC6e2skiYTxBcPXg=";
@@ -1912,61 +1871,16 @@
           rev = "11e40181ab2faeaa18e273d09d1e03c352664a2e";
           hash = "sha256-I5eLSFUhQy96vY5nTaYy4tM52OsUtFfamxV5RHgAJGM=";
           description = "stencilcraft";
-          # Cargo.lock pins craft-docpath/craft-pdf at TWO craft-libs revs:
-          # 875531 (stencilcraft itself) and 92d392 (pinned vectorcraft 6b3a6b8).
-          # importCargoLock cannot vendor two crates with the same name-version,
-          # so unify on the newer 875531 and drop the stale [[package]] entries.
-          lockFix =
-            let
+          # Cargo.lock pins craft-docpath/craft-pdf at two craft-libs revs
+          # (stencilcraft itself vs pinned vectorcraft). Unify on the newer
+          # rev and drop the stale [[package]] entries (see mkLockFix).
+          dedupe = [
+            {
               old = "92d392cff132eaf53e13afff77f38b5c11b73aa0";
               new = "875531c29b68d98190d976ccb577536f03c908c8";
-              tree = builtins.fetchTree {
-                type = "github";
-                owner = "storytold";
-                repo = "stencilcraft";
-                rev = "11e40181ab2faeaa18e273d09d1e03c352664a2e";
-                narHash = "sha256-I5eLSFUhQy96vY5nTaYy4tM52OsUtFfamxV5RHgAJGM=";
-              };
-              text = builtins.replaceStrings
-                [ "craft-libs?rev=${old})" ]
-                [ "craft-libs?rev=${new})" ]
-                (builtins.readFile "${tree}/Cargo.lock");
-              blocks = lib.splitString "\n\n" text;
-            in
-            lib.concatStringsSep "\n\n" (
-              builtins.filter (
-                b: !(lib.hasInfix "source = \"git+https://github.com/storytold/craft-libs?rev=${old}" b)
-              ) blocks
-            );
-          postPatchExtra = ''
-            # The vendored vectorcraft crates still declare the old rev;
-            # point their manifests at the unified rev so cargo agrees with
-            # the deduped lockfile.
-            vdir="$(dirname "$PWD")/cargo-vendor-dir"
-            if [ -d "$vdir" ]; then
-              find "$vdir" -name Cargo.toml -exec sed -i \
-                's|92d392cff132eaf53e13afff77f38b5c11b73aa0|875531c29b68d98190d976ccb577536f03c908c8|g' {} +
-            fi
-            # Mirror the lockFix in the source tree so cargo's lockfile
-            # consistency check agrees with the deduped vendor lock: drop the
-            # [[package]] blocks at the stale rev, then rewrite the remaining
-            # dependency references.
-            awk '
-              /^\[\[package\]\]$/ { blk = $0 "\n"; inblk = 1; next }
-              inblk {
-                blk = blk $0 "\n"
-                if ($0 ~ /source = "git\+https:\/\/github.com\/storytold\/craft-libs\?rev=92d392cff132eaf53e13afff77f38b5c11b73aa0/) drop = 1
-                if ($0 == "") {
-                  if (!drop) printf "%s", blk
-                  inblk = 0; blk = ""; drop = 0
-                }
-                next
-              }
-              { print }
-            ' Cargo.lock > Cargo.lock.new
-            mv Cargo.lock.new Cargo.lock
-            sed -i 's|92d392cff132eaf53e13afff77f38b5c11b73aa0|875531c29b68d98190d976ccb577536f03c908c8|g' Cargo.lock
-          '';
+              url = "https://github.com/storytold/craft-libs";
+            }
+          ];
           outputHashes = {
             "craft-appkit-0.1.0" = "sha256-bFH10Jr+C6K9bjOHr76L/EjZJAffBNDptJq1hvV5Z2Y=";
             "craft-atomic-0.1.0" = "sha256-bFH10Jr+C6K9bjOHr76L/EjZJAffBNDptJq1hvV5Z2Y=";
@@ -2336,23 +2250,86 @@
         };
       };
 
+      # Unify Cargo.lock entries where one name-version is pinned at two git
+      # revs (importCargoLock cannot vendor both: same vendor/<name>-<version>).
+      # `dedupe` entries: { old = "<rev>"; new = "<rev>"; url = "https://..."; }.
+      # mkLockFix rewrites the lockfile at eval time (importCargoLock reads it
+      # at eval); mkPostPatchExtra mirrors it in the source tree so cargo's
+      # lockfile consistency check agrees.
+      mkLockFix = { dedupe, owner, repo, rev, hash }:
+        let
+          tree = builtins.fetchTree {
+            type = "github";
+            inherit owner repo rev;
+            narHash = hash;
+          };
+          apply = text: d:
+            let
+              base = lib.last (lib.splitString "/" d.url);
+              rewritten = builtins.replaceStrings
+                [ "${base}?rev=${d.old})" ]
+                [ "${base}?rev=${d.new})" ]
+                text;
+              blocks = lib.splitString "\n\n" rewritten;
+            in
+            lib.concatStringsSep "\n\n" (
+              builtins.filter (
+                b: !(lib.hasInfix "source = \"git+${d.url}?rev=${d.old}" b)
+              ) blocks
+            );
+        in
+        lib.foldl' apply (builtins.readFile "${tree}/Cargo.lock") dedupe;
+
+      mkPostPatchExtra = dedupe:
+        lib.concatStrings (map (d: ''
+          # Point every manifest (source tree + vendored crates) at the unified rev.
+          find . -name Cargo.toml -exec sed -i 's|${d.old}|${d.new}|g' {} +
+          vdir="$(dirname "$PWD")/cargo-vendor-dir"
+          if [ -d "$vdir" ]; then
+            find "$vdir" -name Cargo.toml -exec sed -i 's|${d.old}|${d.new}|g' {} +
+          fi
+          # Mirror mkLockFix in the lockfile: drop the stale [[package]] blocks,
+          # then rewrite remaining dependency references.
+          awk '
+            /^\[\[package\]\]$/ { if (inblk && !drop) printf "%s", blk; blk = $0 "\n"; inblk = 1; drop = 0; next }
+            inblk {
+              blk = blk $0 "\n"
+              if (index($0, "source = \"git+${d.url}?rev=${d.old}") > 0) drop = 1
+              next
+            }
+            { print }
+            END { if (inblk && !drop) printf "%s", blk }
+          ' Cargo.lock > Cargo.lock.new
+          mv Cargo.lock.new Cargo.lock
+          sed -i 's|${d.old}|${d.new}|g' Cargo.lock
+        '') dedupe);
+
       # { "<app>" = <drv with gui+cli>; ... } built with one system's pkgs.
       mkAppsFor = pkgs: lib.foldl (a: b: a // b) { } (
         lib.mapAttrsToList (
           name: rel:
           let
-            src = pkgs.fetchFromGitHub {
-              owner = rel.owner or "storytold";
-              repo = rel.repo or name;
-              inherit (rel) rev hash;
+            owner = rel.owner or "storytold";
+            repo = rel.repo or name;
+            # builtins.fetchTree (not pkgs.fetchFromGitHub): importCargoLock
+            # reads Cargo.lock at eval time; a derivation src makes that an
+            # IFD build, which cannot run for aarch64 on an x86_64 runner.
+            src = builtins.fetchTree {
+              type = "github";
+              inherit owner repo;
+              inherit (rel) rev;
+              narHash = rel.hash;
             };
+            dedupe = rel.dedupe or [ ];
             # harfbuzz-subset-sys builds from the repo's src/, which vendoring
             # drops; fetch the harfbuzz checkout for apps that depend on it.
             harfbuzzSrc =
               if rel ? harfbuzz then
-                pkgs.fetchgit {
+                builtins.fetchTree {
+                  type = "git";
                   url = "https://github.com/storytold/harfbuzz.git";
-                  inherit (rel.harfbuzz) rev hash;
+                  inherit (rel.harfbuzz) rev;
+                  narHash = rel.harfbuzz.hash;
                 }
               else
                 null;
@@ -2363,14 +2340,19 @@
                 "rev"
                 "hash"
                 "harfbuzz"
+                "dedupe"
                 "lockFix"
               ]
               // {
                 inherit name src harfbuzzSrc;
                 inherit (rel) rev date;
+                postPatchExtra = lib.optionalString (dedupe != [ ]) (mkPostPatchExtra dedupe);
               }
-              // lib.optionalAttrs (rel ? lockFix) {
-                lockFileContents = rel.lockFix;
+              // lib.optionalAttrs (dedupe != [ ]) {
+                lockFileContents = mkLockFix {
+                  inherit dedupe owner repo;
+                  inherit (rel) rev hash;
+                };
               }
             );
           }

@@ -20,7 +20,6 @@
   lib,
   stdenv,
   rustPlatform,
-  fetchFromGitHub,
   makeRustPlatform,
   rust-bin,
   pkg-config,

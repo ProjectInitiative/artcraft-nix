@@ -7,7 +7,6 @@
   lib,
   makeRustPlatform,
   rust-bin,
-  fetchFromGitHub,
   makeWrapper,
   pkg-config,
   zenity,
@@ -54,11 +53,14 @@ craftRustPlatform.buildRustPackage rec {
   pname = "solidcraft";
   version = "0.72.0";
 
-  src = fetchFromGitHub {
+  # builtins.fetchTree (not fetchFromGitHub): importCargoLock reads
+  # Cargo.lock at eval time; a derivation src turns that into an IFD build.
+  src = builtins.fetchTree {
+    type = "github";
     owner = "tangency-labs";
     repo = "solidcraft";
     rev = "6300d9e68c0b2c1c155bb7494e0ecd9bbcc7e45b"; # v0.72.0 (2026-12-24)
-    hash = "sha256-aUmEwaie9Et6LLohPeWqMdqyrISGfjz2ym1UPVCoFT0=";
+    narHash = "sha256-aUmEwaie9Et6LLohPeWqMdqyrISGfjz2ym1UPVCoFT0=";
   };
 
   cargoLock = {
