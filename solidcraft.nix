@@ -83,10 +83,24 @@ craftRustPlatform.buildRustPackage rec {
   ];
   doCheck = false;
 
-  # Flake-specific build cap (see package.nix): solidcraft-engine's rustc needs
-  # several GiB; -j 4 on the 16GB GH runner gets it SIGKILLed (cargo-auditable:
-  # "rustc was terminated by a deadly signal"). env wins over the host cores.
-  env.NIX_BUILD_CORES = "2";
+  # Flake-specific build cap (see package.nix): solidcraft-engine's rustc peaked
+  # at ~12 GB (measured at -j 1 on a 120 GB box). The 16 GB GH runner OOMs at
+  # -j 2 (two concurrent rustc/codegen threads; cargo-auditable reports
+  # "rustc was terminated by a deadly signal"). Keep the derivation default at
+  # 1 so an uncapped/small host is safe, then size up in preBuild from the
+  # memory the sandbox actually sees: 16 GB per job, capped at 4. cargoBuildHook
+  # runs after preBuild, so the exported value wins over the derivation env.
+  env.NIX_BUILD_CORES = "1";
+
+  preBuild = ''
+    if [ -r /proc/meminfo ]; then
+      mem_gb=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1048576 ))
+      jobs=$(( mem_gb / 16 ))
+      if [ "$jobs" -lt 1 ]; then jobs=1; fi
+      if [ "$jobs" -gt 4 ]; then jobs=4; fi
+      export NIX_BUILD_CORES="$jobs"
+    fi
+  '';
 
   nativeBuildInputs = [
     makeWrapper

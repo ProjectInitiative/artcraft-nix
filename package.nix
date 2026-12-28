@@ -125,8 +125,8 @@ craftRustPlatform.buildRustPackage {
   # (which overrides CARGO_BUILD_JOBS), and the derivation env wins over the
   # host's `cores` setting. Without this, an uncapped host (max-jobs=auto)
   # starts N workspaces × N rustc at once (267 rustc seen on a 20-core box)
-  # and OOMs; on the 4-core/16GB GH runner, solidcraft-engine's rustc gets
-  # killed by a deadly signal at -j 4.
+  # and OOMs. 2 jobs per app keeps that bounded; solidcraft has its own cap
+  # (see solidcraft.nix) because its engine rustc alone peaks at ~12 GB.
   env = {
     NIX_BUILD_CORES = "2";
     "${lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] name)}_BUILD_SHA" = rev;

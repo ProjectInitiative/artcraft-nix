@@ -94,7 +94,8 @@ jobs:
       matrix:
         app: ${{ fromJSON(needs.bump.outputs.matrix) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    # solidcraft at -j 1 (the 16GB runner cap) takes ~3h; allow headroom.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,6 +111,17 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
             /usr/local/share/boost /usr/lib/jvm /opt/hostedtoolcache/CodeQL
+
+      # solidcraft's single-rustc peak is ~12 GB; a small swapfile is the
+      # safety net for the LTO link spike on the 16 GB runner.
+      - name: Add swap headroom
+        if: matrix.app == 'solidcraft'
+        run: |
+          sudo fallocate -l 8G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          sudo sysctl vm.swappiness=10
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
