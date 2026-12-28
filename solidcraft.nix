@@ -83,6 +83,11 @@ craftRustPlatform.buildRustPackage rec {
   ];
   doCheck = false;
 
+  # Flake-specific build cap (see package.nix): solidcraft-engine's rustc needs
+  # several GiB; -j 4 on the 16GB GH runner gets it SIGKILLed (cargo-auditable:
+  # "rustc was terminated by a deadly signal"). env wins over the host cores.
+  env.NIX_BUILD_CORES = "2";
+
   nativeBuildInputs = [
     makeWrapper
     pkg-config
