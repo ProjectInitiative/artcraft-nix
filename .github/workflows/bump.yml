@@ -113,15 +113,22 @@ jobs:
             /usr/local/share/boost /usr/lib/jvm /opt/hostedtoolcache/CodeQL
 
       # solidcraft's single-rustc peak is ~12 GB; a small swapfile is the
-      # safety net for the LTO link spike on the 16 GB runner.
+      # safety net for the LTO link spike on the 16 GB runner. GH runners
+      # already mount /swapfile, so use our own path and skip if swap is
+      # already large enough.
       - name: Add swap headroom
         if: matrix.app == 'solidcraft'
         run: |
-          sudo fallocate -l 8G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-          sudo sysctl vm.swappiness=10
+          swap_kb=$(awk '/SwapTotal/ {print $2}' /proc/meminfo)
+          if [ "$swap_kb" -lt 8388608 ]; then
+            sudo fallocate -l 8G /swapfile-extra
+            sudo chmod 600 /swapfile-extra
+            sudo mkswap /swapfile-extra
+            sudo swapon /swapfile-extra
+            sudo sysctl vm.swappiness=10
+          else
+            echo "existing swap: ${swap_kb} kB"
+          fi
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
