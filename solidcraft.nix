@@ -1,5 +1,5 @@
 # SolidCraft (tangency-labs) — parametric 3D CAD in pure Rust, pinned to
-# v0.78.0. Separate from the storytold suite. Mirrors upstream's own
+# v0.79.0. Separate from the storytold suite. Mirrors upstream's own
 # flake.nix package: the app dlopens the Wayland/EGL/dbus stack at runtime,
 # so the libs go on LD_LIBRARY_PATH via wrapProgram (not just RUNPATH), and
 # Mesa drivers come from /run/opengl-driver.
@@ -51,7 +51,7 @@ let
 in
 craftRustPlatform.buildRustPackage rec {
   pname = "solidcraft";
-  version = "0.78.0";
+  version = "0.79.0";
 
   # builtins.fetchTree (not fetchFromGitHub): importCargoLock reads
   # Cargo.lock at eval time; a derivation src turns that into an IFD build.
@@ -59,8 +59,8 @@ craftRustPlatform.buildRustPackage rec {
     type = "github";
     owner = "tangency-labs";
     repo = "solidcraft";
-    rev = "318a4414547e57c9b0b740f4b11eef6e08ffc9c9"; # v0.78.0 (2026-12-30)
-    narHash = "sha256-sa1klNqsKnoubzkwLKqonJMJVkR5DTNmWjT0j4Dz2nk=";
+    rev = "5aa5a2321c2b3c37799ce69174d7ccbf438618ff"; # v0.79.0 (2026-12-31)
+    narHash = "sha256-wInd4xgPULwdR+G2mJJNLyggvsug1e06NoOmSwleMwo=";
   };
 
   cargoLock = {

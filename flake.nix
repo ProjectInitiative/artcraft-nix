@@ -2210,9 +2210,9 @@
         };
         boxcraft = {
           version = "0.1.0";
-          date = "2026-12-30";
-          rev = "36c9e3705f525d8275a27a88d24afbbec2767515";
-          hash = "sha256-SA2ybtNZ33CmA+jPIW95pJuBKQoDa5/JbdRSNMWPm7o=";
+          date = "2027-01-01";
+          rev = "2142c58239f754c912d0de2efe5b48c692a81bf6";
+          hash = "sha256-s+VhpS+wCNG5522bxoHuXVWFlWW3V11b4GCTgoYyGRg=";
           description = "boxcraft";
           # Also ships a local server (boxcraft-server) and the pinned osinfo-db
           # snapshot the app opens from beside its executable.
